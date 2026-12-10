@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import threading
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -8,6 +9,7 @@ from app.core.config import get_settings
 from app.core.exceptions import register_exception_handlers
 from app.db.session import Base, engine
 import app.models  # noqa: F401
+from app.services.event_subscriber import start_camp_event_subscriber
 
 settings = get_settings()
 
@@ -16,7 +18,12 @@ settings = get_settings()
 async def lifespan(_: FastAPI):
     if settings.APP_ENV != "production":
         Base.metadata.create_all(bind=engine)
-    yield
+    stop_evt = threading.Event()
+    start_camp_event_subscriber(stop_evt)
+    try:
+        yield
+    finally:
+        stop_evt.set()
 
 
 app = FastAPI(
